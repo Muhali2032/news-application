@@ -239,6 +239,7 @@ def newsletter_create(request):
         raise PermissionDenied
 
     form = NewsletterForm(request.POST or None)
+    form.instance.author = request.user
 
     if form.is_valid():
         newsletter = form.save(commit=False)
