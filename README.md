@@ -280,3 +280,28 @@ It includes:
 - Class diagram showing the main models and their relationships.
 
 These diagrams provide an overview of the system structure, user interactions and database relationships.
+
+
+## 11. Running with Docker
+
+Docker provides an alternative way to run the News Application without configuring MySQL. The container uses SQLite, while the standard local installation continues to use MySQL.
+
+### Build the image
+
+Run `docker build -t news-application-capstone .` from the project root.
+
+### Start the container
+
+Run `docker run -d --name news-application -p 8000:8000 -e DJANGO_SECRET_KEY="replace-with-a-secure-development-key" -e DB_PASSWORD="not-used-by-sqlite" -v news_application_data:/data news-application-capstone`.
+
+Open http://localhost:8000/ in your browser. Database migrations run automatically when the container starts.
+
+### Check the container
+
+Use `docker ps` and `docker logs news-application` to check the container.
+
+### Stop and remove the container
+
+Use `docker stop news-application` and `docker rm news-application` to stop and remove it.
+
+The Docker volume retains the SQLite database when the container is removed. The Django development server is intended for development and testing, not production deployment.

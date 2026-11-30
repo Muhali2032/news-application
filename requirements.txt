@@ -3,3 +3,5 @@ djangorestframework==3.18.3
 PyMySQL==1.2.4
 requests==2.34.2
 python-dotenv==1.2.4
+
+Sphinx==9.2.0
