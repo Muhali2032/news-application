@@ -947,3 +947,36 @@ class NewsletterWebsiteDeletionTests(TestCase):
                 pk=self.newsletter.pk
             ).exists()
         )
+
+
+class WebsiteRegistrationTests(TestCase):
+    """Test public registration for all available user roles."""
+
+    def test_users_can_register_with_each_available_role(self):
+        """Verify Reader, Journalist and Editor registration."""
+        for role in User.Role.values:
+            username = f"registration_{role.lower()}"
+
+            response = self.client.post(
+                reverse("register"),
+                {
+                    "username": username,
+                    "email": f"{username}@example.com",
+                    "first_name": "Test",
+                    "last_name": "User",
+                    "role": role,
+                    "password1": "CapstoneTestPass!2026",
+                    "password2": "CapstoneTestPass!2026",
+                },
+                HTTP_HOST="testserver",
+            )
+
+            self.assertEqual(response.status_code, 302)
+            self.assertRedirects(
+                response,
+                reverse("login"),
+                fetch_redirect_response=False,
+            )
+
+            user = User.objects.get(username=username)
+            self.assertEqual(user.role, role)

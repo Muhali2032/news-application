@@ -24,7 +24,7 @@ def has_role(user, *roles):
 
 
 def register(request):
-    """Register a new reader account."""
+    """Register a new reader, journalist or editor account."""
 
     if request.user.is_authenticated:
         return redirect("article_list")
