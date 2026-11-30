@@ -25,3 +25,6 @@ staticfiles/
 
 # Logs
 *.log
+
+# Generated Sphinx documentation
+/docs/build/
