@@ -284,24 +284,85 @@ These diagrams provide an overview of the system structure, user interactions an
 
 ## 11. Running with Docker
 
-Docker provides an alternative way to run the News Application without configuring MySQL. The container uses SQLite, while the standard local installation continues to use MySQL.
+The News Application can run in Docker using Docker Compose and MySQL 8.4. This provides an isolated application and database environment without requiring a separate local MySQL installation.
 
-### Build the image
+Docker Desktop must be installed and running before starting the application. Docker Desktop provides the Docker Engine and Docker Compose.
 
-Run `docker build -t news-application-capstone .` from the project root.
+### Clone the project
 
-### Start the container
+If you have not already cloned the repository, run:
 
-Run `docker run -d --name news-application -p 8000:8000 -e DJANGO_SECRET_KEY="replace-with-a-secure-development-key" -e DB_PASSWORD="not-used-by-sqlite" -v news_application_data:/data news-application-capstone`.
+    git clone https://github.com/Muhali2032/news-application.git
+    cd news-application
 
-Open http://localhost:8000/ in your browser. Database migrations run automatically when the container starts.
+Run the remaining commands from the project root, where `compose.yaml` is located.
 
-### Check the container
+### Configure Docker environment variables
 
-Use `docker ps` and `docker logs news-application` to check the container.
+Create a local Docker environment file:
 
-### Stop and remove the container
+    cp .env.docker.example .env.docker
 
-Use `docker stop news-application` and `docker rm news-application` to stop and remove it.
+Open it:
 
-The Docker volume retains the SQLite database when the container is removed. The Django development server is intended for development and testing, not production deployment.
+    nano .env.docker
+
+Replace the example values with your own strong secret values:
+
+- `DJANGO_SECRET_KEY`: a long, randomly generated Django secret key.
+- `DB_NAME`: `news_application`.
+- `DB_USER`: `news_user`.
+- `DB_PASSWORD`: a strong password for the application database user.
+- `MYSQL_ROOT_PASSWORD`: a strong MySQL root password.
+
+Save the file and exit the editor. Keep `.env.docker` private. It is excluded from version control. Never commit or share your passwords or secret key.
+
+### Build and start the application
+
+Validate the Docker Compose configuration:
+
+    docker compose --env-file .env.docker config -q
+
+Build the application image:
+
+    docker compose --env-file .env.docker build
+
+Start the application and database:
+
+    docker compose --env-file .env.docker up -d
+
+Docker Compose starts MySQL and waits for its health check before starting Django. Database migrations run automatically when the web container starts.
+
+### Open the application
+
+Open http://localhost:8002/ in your browser.
+
+The Compose configuration maps host port 8002 to container port 8000. If host port 8002 is already in use, change the host-side port in the `ports` entry in `compose.yaml` and use the corresponding address in your browser.
+
+### Check application status and logs
+
+Check the running containers:
+
+    docker compose --env-file .env.docker ps
+
+View the Django application logs:
+
+    docker compose --env-file .env.docker logs --tail=50 web
+
+Follow the logs continuously:
+
+    docker compose --env-file .env.docker logs -f web
+
+### Stop the application
+
+Stop and remove the containers and network while retaining the MySQL database volume:
+
+    docker compose --env-file .env.docker down
+
+To remove the database volume as well, run:
+
+    docker compose --env-file .env.docker down -v
+
+**Warning:** The `down -v` command permanently deletes the Docker MySQL database volume and its stored data.
+
+The Docker development server is intended for development and testing, not production deployment.

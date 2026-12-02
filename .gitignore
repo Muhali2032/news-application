@@ -31,3 +31,4 @@ staticfiles/
 !/docs/build/html/
 !/docs/build/html/**
 /docs/build/html/.doctrees/
+.env.docker

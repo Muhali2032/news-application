@@ -1,12 +1,6 @@
-"""Configure the application to use SQLite inside Docker."""
-
-import os
+"""Configure the application for Docker using environment-based MySQL settings."""
 
 from .settings import *
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("SQLITE_DB_PATH", BASE_DIR / "db.sqlite3"),
-    }
-}
+# Allow local browser access to the Docker application.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
