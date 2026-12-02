@@ -27,4 +27,7 @@ staticfiles/
 *.log
 
 # Generated Sphinx documentation
-/docs/build/
+/docs/build/*
+!/docs/build/html/
+!/docs/build/html/**
+/docs/build/html/.doctrees/
