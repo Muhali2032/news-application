@@ -1,4 +1,6 @@
 """Provide notification services for approved news articles."""
+import smtplib
+
 import requests
 
 from django.conf import settings
@@ -53,7 +55,7 @@ def notify_article_approved(article, token_key):
                 recipient_list=recipient_list,
                 fail_silently=False,
             )
-        except Exception as exc:
+        except (smtplib.SMTPException, OSError) as exc:
             email_error = str(exc)
 
     # Send a POST request to the internal REST API.

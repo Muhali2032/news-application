@@ -56,20 +56,40 @@ def create_role_groups(sender, **kwargs):
 
 
 @receiver(post_save, sender=User)
-def assign_role_group(sender, instance, raw=False, **kwargs):
-    """Assign each saved user to the group matching their role."""
+def assign_role_group(
+    sender, instance, created=False, raw=False,
+    update_fields=None, **kwargs
+):
+    """Assign a role group only when a user is created or changes role."""
     if raw:
         return
-    group_name = ROLE_GROUPS.get(instance.role)
 
+    if (
+        update_fields is not None
+        and "role" not in update_fields
+        and not created
+    ):
+        return
+
+    previous_role = getattr(instance, "_loaded_role", None)
+    role_changed = created or previous_role != instance.role
+
+    if not role_changed:
+        return
+
+    group_name = ROLE_GROUPS.get(instance.role)
     if not group_name:
         return
 
     role_group_names = list(ROLE_GROUPS.values())
-
-    instance.groups.remove(
-        *Group.objects.filter(name__in=role_group_names)
+    other_role_groups = Group.objects.filter(
+        name__in=role_group_names
+    ).exclude(
+        name=group_name
     )
+
+    instance.groups.remove(*other_role_groups)
 
     group, _ = Group.objects.get_or_create(name=group_name)
     instance.groups.add(group)
+    instance._loaded_role = instance.role

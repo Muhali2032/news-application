@@ -45,10 +45,17 @@ class NewsAPITests(TestCase):
             role=User.Role.EDITOR,
         )
 
+        self.publisher = Publisher.objects.create(
+            name="News API Test Publisher",
+        )
+        self.publisher.editors.add(self.editor)
+        self.publisher.journalists.add(self.journalist)
+
         self.approved_article = Article.objects.create(
             title="Approved Test Article",
             content="This article is approved.",
             author=self.journalist,
+            publisher=self.publisher,
             approved=True,
         )
 
@@ -56,6 +63,7 @@ class NewsAPITests(TestCase):
             title="Pending Test Article",
             content="This article is awaiting approval.",
             author=self.journalist,
+            publisher=self.publisher,
             approved=False,
         )
 
@@ -604,6 +612,156 @@ class WebsiteArticlePublishingTests(TestCase):
         self.assertEqual(article.publisher, self.publisher)
         self.assertFalse(article.approved)
         notify_mock.assert_not_called()
+
+
+class PublisherArticleOwnershipTests(TestCase):
+    """Test editors can manage only their assigned publishers' articles."""
+
+    def setUp(self):
+        """Create two editors with separate publishers and pending articles."""
+        self.editor_one = User.objects.create_user(
+            username="ownership_editor_one",
+            email="ownership_editor_one@example.com",
+            password="TestPassword123",
+            role=User.Role.EDITOR,
+        )
+        self.editor_two = User.objects.create_user(
+            username="ownership_editor_two",
+            email="ownership_editor_two@example.com",
+            password="TestPassword123",
+            role=User.Role.EDITOR,
+        )
+        self.journalist = User.objects.create_user(
+            username="ownership_journalist",
+            email="ownership_journalist@example.com",
+            password="TestPassword123",
+            role=User.Role.JOURNALIST,
+        )
+
+        self.publisher_one = Publisher.objects.create(
+            name="Ownership Publisher One",
+        )
+        self.publisher_two = Publisher.objects.create(
+            name="Ownership Publisher Two",
+        )
+        self.publisher_one.editors.add(self.editor_one)
+        self.publisher_two.editors.add(self.editor_two)
+
+        self.article_one = Article.objects.create(
+            title="Editor One Pending Article",
+            content="Pending article for editor one.",
+            author=self.journalist,
+            publisher=self.publisher_one,
+        )
+        self.article_two = Article.objects.create(
+            title="Editor Two Pending Article",
+            content="Pending article for editor two.",
+            author=self.journalist,
+            publisher=self.publisher_two,
+        )
+
+        self.api_client = APIClient()
+
+    def test_pending_page_shows_only_assigned_publishers_articles(self):
+        """Verify editors see only pending articles from their publishers."""
+        self.client.force_login(self.editor_one)
+
+        response = self.client.get(reverse("pending_articles"))
+
+        self.assertEqual(response.status_code, 200)
+        visible_ids = list(
+            response.context["articles"].values_list("pk", flat=True)
+        )
+        self.assertEqual(visible_ids, [self.article_one.pk])
+        self.assertNotIn(self.article_two.pk, visible_ids)
+
+    def test_editor_cannot_update_or_delete_another_publishers_article(self):
+        """Verify update and delete access follows publisher ownership."""
+        self.client.force_login(self.editor_one)
+
+        update_response = self.client.get(
+            reverse("article_update", args=[self.article_two.pk])
+        )
+        delete_response = self.client.get(
+            reverse("article_delete", args=[self.article_two.pk])
+        )
+        delete_post_response = self.client.post(
+            reverse("article_delete", args=[self.article_two.pk])
+        )
+
+        self.assertEqual(update_response.status_code, 403)
+        self.assertEqual(delete_response.status_code, 403)
+        self.assertEqual(delete_post_response.status_code, 403)
+        self.assertTrue(
+            Article.objects.filter(pk=self.article_two.pk).exists()
+        )
+
+    def test_editor_cannot_approve_another_publishers_article(self):
+        """Verify website approval is restricted to assigned publishers."""
+        self.client.force_login(self.editor_one)
+
+        response = self.client.post(
+            reverse("article_approve", args=[self.article_two.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.article_two.refresh_from_db()
+        self.assertFalse(self.article_two.approved)
+
+    def test_editor_api_access_is_limited_to_assigned_pending_articles(self):
+        """Verify API retrieval, update and deletion respect ownership."""
+        self.api_client.force_authenticate(user=self.editor_one)
+
+        own_response = self.api_client.get(
+            reverse("api_article_detail", args=[self.article_one.pk])
+        )
+        other_response = self.api_client.get(
+            reverse("api_article_detail", args=[self.article_two.pk])
+        )
+        update_response = self.api_client.put(
+            reverse("api_article_detail", args=[self.article_two.pk]),
+            {
+                "title": "Unauthorised change",
+                "content": "This change must not be saved.",
+            },
+            format="json",
+        )
+        delete_response = self.api_client.delete(
+            reverse("api_article_detail", args=[self.article_two.pk])
+        )
+
+        self.assertEqual(own_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(other_response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            update_response.status_code, status.HTTP_404_NOT_FOUND
+        )
+        self.assertEqual(
+            delete_response.status_code, status.HTTP_404_NOT_FOUND
+        )
+        self.assertTrue(
+            Article.objects.filter(pk=self.article_two.pk).exists()
+        )
+
+    def test_editor_cannot_approve_unassigned_article_through_api(self):
+        """Verify API approval is restricted to assigned publishers."""
+        self.api_client.force_authenticate(user=self.editor_one)
+
+        response = self.api_client.post(
+            reverse("api_article_approve", args=[self.article_two.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.article_two.refresh_from_db()
+        self.assertFalse(self.article_two.approved)
+
+    def test_deleting_publisher_preserves_its_articles(self):
+        """Verify publisher deletion does not delete associated articles."""
+        article_id = self.article_one.pk
+
+        self.publisher_one.delete()
+
+        article = Article.objects.get(pk=article_id)
+        self.assertIsNone(article.publisher)
 
 
 class PublisherManagementTests(TestCase):

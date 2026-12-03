@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+from urllib.parse import urljoin
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -100,16 +101,28 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "MinimumLengthValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "NumericPasswordValidator"
+        ),
     },
 ]
 
@@ -150,4 +163,8 @@ REST_FRAMEWORK = {
 DEFAULT_FROM_EMAIL = "news@newshub.local"
 
 # Local endpoint for approved article notifications
-APPROVED_ARTICLE_WEBHOOK_URL = "http:" + "/" + "/" + "127.0.0.1:8000" + "/api/approved/"
+APPROVED_ARTICLE_WEBHOOK_BASE_URL = "http" + "://" + "127.0.0.1:8000/"
+APPROVED_ARTICLE_WEBHOOK_URL = urljoin(
+    APPROVED_ARTICLE_WEBHOOK_BASE_URL,
+    "api/approved/",
+)

@@ -29,7 +29,6 @@ class UserRegistrationForm(UserCreationForm):
 
         return email
 
-
     class Meta:
         """Define the user registration model and fields."""
         model = User
@@ -116,7 +115,9 @@ class ArticleForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         if user and user.role == User.Role.EDITOR:
-            self.fields["publisher"].queryset = Publisher.objects.all()
+            self.fields["publisher"].queryset = Publisher.objects.filter(
+                editors=user
+            )
 
         elif user and user.role == User.Role.JOURNALIST:
             self.fields["publisher"].queryset = Publisher.objects.filter(

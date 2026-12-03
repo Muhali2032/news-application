@@ -15,6 +15,7 @@ from .permissions import (
     IsReader,
     IsOwnerOrEditor,
     IsEditorOrJournalist,
+    IsArticleOwnerOrAssignedEditor,
 )
 from .serializers import ArticleSerializer, NewsletterSerializer
 
@@ -75,7 +76,7 @@ class ArticleDetailAPIView(
         if self.request.method in ["GET", "HEAD", "OPTIONS"]:
             return [IsAuthenticated()]
 
-        return [IsOwnerOrEditor()]
+        return [IsArticleOwnerOrAssignedEditor()]
 
     def get_queryset(self):
         """Return articles the current user is permitted to access."""
@@ -84,10 +85,15 @@ class ArticleDetailAPIView(
         if not user.is_authenticated:
             return Article.objects.none()
 
-        if user.role == "EDITOR":
-            return Article.objects.all()
+        if user.role == User.Role.EDITOR:
+            if self.request.method in ["GET", "HEAD", "OPTIONS"]:
+                return Article.objects.filter(
+                    Q(approved=True) | Q(publisher__editors=user)
+                ).distinct()
 
-        if user.role == "JOURNALIST":
+            return Article.objects.filter(publisher__editors=user)
+
+        if user.role == User.Role.JOURNALIST:
             if self.request.method in ["GET", "HEAD", "OPTIONS"]:
                 return Article.objects.filter(
                     Q(approved=True) | Q(author=user)
@@ -105,7 +111,11 @@ class ArticleApprovalAPIView(APIView):
 
     def post(self, request, pk):
         """Approve an article and notify its subscribers."""
-        article = get_object_or_404(Article, pk=pk)
+        article = get_object_or_404(
+            Article,
+            pk=pk,
+            publisher__editors=request.user,
+        )
 
         if article.approved:
             return Response(

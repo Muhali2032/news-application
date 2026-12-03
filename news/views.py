@@ -23,6 +23,16 @@ def has_role(user, *roles):
     return user.is_authenticated and user.role in roles
 
 
+def editor_manages_article(user, article):
+    """Check whether an editor manages the article's publisher."""
+    return (
+        user.is_authenticated
+        and user.role == User.Role.EDITOR
+        and article.publisher_id is not None
+        and article.publisher.editors.filter(pk=user.pk).exists()
+    )
+
+
 def register(request):
     """Register a new reader, journalist or editor account."""
 
@@ -71,7 +81,7 @@ def article_detail(request, pk):
 
 @login_required
 def article_create(request):
-    """Allow journalists to publish independent articles or submit publisher articles."""
+    """Allow journalists to publish independent or publisher articles."""
     if not has_role(request.user, User.Role.JOURNALIST):
         raise PermissionDenied
 
@@ -98,7 +108,7 @@ def article_create(request):
             if results["email_error"] or results["webhook_error"]:
                 messages.warning(
                     request,
-                    "Your article was published, but one or more notifications failed.",
+                    "Article published, but some notifications failed.",
                 )
             else:
                 messages.success(
@@ -125,17 +135,25 @@ def article_update(request, pk):
     """Allow authorised users to update an article."""
     article = get_object_or_404(Article, pk=pk)
 
-    if not has_role(request.user, "JOURNALIST", "EDITOR"):
+    if not has_role(request.user, User.Role.JOURNALIST, User.Role.EDITOR):
         raise PermissionDenied
 
-    if request.user.role == "JOURNALIST" and article.author != request.user:
+    if (
+        request.user.role == User.Role.JOURNALIST
+        and article.author != request.user
+    ):
+        raise PermissionDenied
+    if (
+        request.user.role == User.Role.EDITOR
+        and not editor_manages_article(request.user, article)
+    ):
         raise PermissionDenied
 
     form = ArticleForm(
         request.POST or None,
         instance=article,
         user=request.user,
-        )
+    )
 
     if form.is_valid():
         updated_article = form.save(commit=False)
@@ -154,10 +172,18 @@ def article_delete(request, pk):
     """Allow authorised users to delete an article."""
     article = get_object_or_404(Article, pk=pk)
 
-    if not has_role(request.user, "JOURNALIST", "EDITOR"):
+    if not has_role(request.user, User.Role.JOURNALIST, User.Role.EDITOR):
         raise PermissionDenied
 
-    if request.user.role == "JOURNALIST" and article.author != request.user:
+    if (
+        request.user.role == User.Role.JOURNALIST
+        and article.author != request.user
+    ):
+        raise PermissionDenied
+    if (
+        request.user.role == User.Role.EDITOR
+        and not editor_manages_article(request.user, article)
+    ):
         raise PermissionDenied
 
     if request.method == "POST":
@@ -173,10 +199,14 @@ def article_delete(request, pk):
 @login_required
 def article_approve(request, pk):
     """Allow editors to approve articles and process notifications."""
-    if not has_role(request.user, "EDITOR"):
+    if not has_role(request.user, User.Role.EDITOR):
         raise PermissionDenied
 
-    article = get_object_or_404(Article, pk=pk)
+    article = get_object_or_404(
+        Article,
+        pk=pk,
+        publisher__editors=request.user,
+    )
 
     if article.approved:
         messages.info(request, "This article is already approved.")
@@ -235,7 +265,7 @@ def newsletter_list(request):
 @login_required
 def newsletter_create(request):
     """Allow journalists and editors to create newsletters."""
-    if not has_role(request.user, "JOURNALIST", "EDITOR"):
+    if not has_role(request.user, User.Role.JOURNALIST, User.Role.EDITOR):
         raise PermissionDenied
 
     form = NewsletterForm(request.POST or None)
@@ -257,13 +287,16 @@ def newsletter_create(request):
 
 @login_required
 def newsletter_update(request, pk):
-    """Allow authorised users to update newsletters."""
+    """Allow authorised users to edit newsletters."""
     newsletter = get_object_or_404(Newsletter, pk=pk)
 
-    if not has_role(request.user, "JOURNALIST", "EDITOR"):
+    if not has_role(request.user, User.Role.JOURNALIST, User.Role.EDITOR):
         raise PermissionDenied
 
-    if request.user.role == "JOURNALIST" and newsletter.author != request.user:
+    if (
+        request.user.role == User.Role.JOURNALIST
+        and newsletter.author != request.user
+    ):
         raise PermissionDenied
 
     form = NewsletterForm(request.POST or None, instance=newsletter)
@@ -286,11 +319,11 @@ def newsletter_delete(request, pk):
     """Allow authorised users to delete newsletters."""
     newsletter = get_object_or_404(Newsletter, pk=pk)
 
-    if not has_role(request.user, "JOURNALIST", "EDITOR"):
+    if not has_role(request.user, User.Role.JOURNALIST, User.Role.EDITOR):
         raise PermissionDenied
 
     if (
-        request.user.role == "JOURNALIST"
+        request.user.role == User.Role.JOURNALIST
         and newsletter.author != request.user
     ):
         raise PermissionDenied
@@ -321,12 +354,13 @@ def newsletter_detail(request, pk):
 @login_required
 def pending_articles(request):
     """Display pending articles to authorised editors."""
-    if not has_role(request.user, "EDITOR"):
+    if not has_role(request.user, User.Role.EDITOR):
         raise PermissionDenied
 
     articles = Article.objects.filter(
         approved=False,
         publisher__isnull=False,
+        publisher__editors=request.user,
     ).order_by("-created_at")
 
     return render(request, "news/pending_articles.html", {

@@ -7,8 +7,8 @@ from django.db import models
 class User(AbstractUser):
     """Custom user model supporting readers, editors and journalists."""
 
-
     email = models.EmailField(unique=True)
+
     class Role(models.TextChoices):
         """Define the available user roles."""
         READER = "READER", "Reader"
@@ -33,6 +33,13 @@ class User(AbstractUser):
         blank=True,
         related_name="subscribed_by"
     )
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        """Remember the role loaded from the database."""
+        instance = super().from_db(db, field_names, values)
+        instance._loaded_role = instance.role
+        return instance
 
     def __str__(self):
         """Return the username and displayed user role."""
@@ -76,7 +83,7 @@ class Article(models.Model):
 
     publisher = models.ForeignKey(
         Publisher,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="articles"
